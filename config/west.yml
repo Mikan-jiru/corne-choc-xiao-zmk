@@ -19,6 +19,10 @@ manifest:
       remote: cormoran
       revision: main
       import: true
+    - name: zmk-module-settings-rpc
+      remote: cormoran
+      revision: main
+      import: true
 
   self:
     path: config

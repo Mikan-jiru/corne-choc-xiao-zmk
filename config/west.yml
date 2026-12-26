@@ -25,7 +25,8 @@ manifest:
       import: true
     - name: zmk-module-settings-rpc
       remote: cormoran
-      revision: main
+      # Diagnostic pin: includes void-return fix and nanopb has_settings presence fix (PR #18).
+      revision: 8ab5d957c141e0947b0b3f04c14618d9755851ae
       import: true
 
   self:

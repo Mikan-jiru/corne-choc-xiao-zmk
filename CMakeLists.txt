@@ -1,0 +1,84 @@
+# Apply narrowly-scoped diagnostic fixes to the pinned upstream sources.
+# This module is loaded by Zephyr before compilation. It does not alter keymaps,
+# devicetree, runtime settings, or the firmware feature configuration.
+
+cmake_minimum_required(VERSION 3.20.0)
+
+if(NOT DEFINED ZEPHYR_BASE)
+  message(FATAL_ERROR "DYA diagnostic patches: ZEPHYR_BASE is not defined")
+endif()
+
+get_filename_component(_west_workspace "${ZEPHYR_BASE}/.." ABSOLUTE)
+
+function(_dya_replace file_path old_text new_text label)
+  if(NOT EXISTS "${file_path}")
+    message(FATAL_ERROR "DYA diagnostic patch target missing (${label}): ${file_path}")
+  endif()
+
+  file(READ "${file_path}" _source)
+  string(FIND "${_source}" "${old_text}" _old_pos)
+  if(_old_pos EQUAL -1)
+    string(FIND "${_source}" "${new_text}" _new_pos)
+    if(_new_pos EQUAL -1)
+      message(FATAL_ERROR "DYA diagnostic patch context changed (${label}): ${file_path}")
+    endif()
+    message(STATUS "DYA diagnostic patch already applied: ${label}")
+  else()
+    string(REPLACE "${old_text}" "${new_text}" _patched "${_source}")
+    file(WRITE "${file_path}" "${_patched}")
+    message(STATUS "DYA diagnostic patch applied: ${label}")
+  endif()
+endfunction()
+
+# ZMK Studio response-buffer generation token: store an integer token rather
+# than performing arithmetic on a void pointer. The callback still transports
+# the opaque token through pb_callback_t::arg and compares the same token.
+set(_custom_header "${_west_workspace}/zmk/app/include/zmk/studio/custom.h")
+_dya_replace("${_custom_header}"
+  "#pragma once"
+  "#pragma once\n\n#include <stdint.h>"
+  "include stdint for Studio response token")
+_dya_replace("${_custom_header}"
+  "static void *zmk_rpc_custom_subsystem_response_buffer_seq_##_subsystem_identifier;"
+  "static uintptr_t zmk_rpc_custom_subsystem_response_buffer_seq_##_subsystem_identifier;"
+  "use uintptr_t for Studio response token")
+_dya_replace("${_custom_header}"
+  "const void *seq = (void *)*arg;"
+  "const uintptr_t seq = (uintptr_t)*arg;"
+  "decode Studio response token")
+_dya_replace("${_custom_header}"
+  "LOG_DBG(\"response buffer is in use by other request: expected=%d current=%d\",          \\\n                    (int)seq,                                                                      \\\n                    (int)zmk_rpc_custom_subsystem_response_buffer_seq_##_subsystem_identifier);"
+  "LOG_DBG(\"response buffer is in use by other request: expected=%lu current=%lu\",         \\\n                    (unsigned long)seq,                                                            \\\n                    (unsigned long)zmk_rpc_custom_subsystem_response_buffer_seq_##_subsystem_identifier);"
+  "format Studio response token log")
+_dya_replace("${_custom_header}"
+  "++zmk_rpc_custom_subsystem_response_buffer_seq_##_subsystem_identifier;"
+  "(void *)(uintptr_t)(++zmk_rpc_custom_subsystem_response_buffer_seq_##_subsystem_identifier);"
+  "encode Studio response token")
+
+# Split relay payloads are byte streams; make byte-pointer arithmetic explicit.
+set(_split_central "${_west_workspace}/zmk/app/src/split/bluetooth/central.c")
+_dya_replace("${_split_central}"
+  "data + sizeof(struct relay_event_header)"
+  "((const uint8_t *)data) + sizeof(struct relay_event_header)"
+  "central split relay byte offsets")
+
+set(_split_service "${_west_workspace}/zmk/app/src/split/bluetooth/service.c")
+_dya_replace("${_split_service}"
+  "buf + sizeof(struct relay_event_header)"
+  "((const uint8_t *)buf) + sizeof(struct relay_event_header)"
+  "peripheral split relay byte offsets")
+
+# Include the declaration guarded by CONFIG_ZMK_SPLIT_RELAY_EVENT.
+set(_settings_rpc "${_west_workspace}/zmk-module-settings-rpc/src/studio/settings_rpc_handler.c")
+_dya_replace("${_settings_rpc}"
+  "#include <zmk/events/activity_settings_report.h>"
+  "#include <zmk/events/activity_settings_report.h>\n#include <zmk/split/central.h>"
+  "Settings RPC split relay declaration")
+
+# Both conditional expressions are void-data pointers; preserve the valid
+# empty-string sentinel for zero-length values.
+set(_custom_settings "${_west_workspace}/zmk-feature-custom-settings/src/custom_settings.c")
+_dya_replace("${_custom_settings}"
+  "setting->large_data != NULL ? setting->large_data : \"\""
+  "setting->large_data != NULL ? (const void *)setting->large_data : (const void *)\"\""
+  "Custom Settings empty-value pointer types")

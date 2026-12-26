@@ -11,6 +11,10 @@ manifest:
       revision: main+custom-studio-protocol
       import:
         file: app/west.yml
+    - name: zmk-feature-runtime-macro
+      remote: cormoran
+      revision: main
+      import: true
 
   self:
     path: config

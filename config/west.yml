@@ -21,7 +21,7 @@ manifest:
       import: true
     - name: zmk-feature-custom-settings
       remote: cormoran
-      revision: 56ad4260388486e513f07c45a6ab1a404e3e7878
+      revision: 5be86dcfb903ecc12624b02cadb40bbdbc78abe3
       import: true
     - name: zmk-module-settings-rpc
       remote: cormoran

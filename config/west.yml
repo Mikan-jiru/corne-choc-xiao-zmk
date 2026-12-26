@@ -8,7 +8,8 @@ manifest:
   projects:
     - name: zmk
       remote: cormoran
-      revision: v0.3-branch+custom-studio-protocol+activity
+      # Diagnostic pin: exact source used for the current successful build.
+      revision: 88b81efef10dc7cb99f87d4232a672e0f3c0d69b
       import:
         file: app/west.yml
     - name: zmk-feature-runtime-macro

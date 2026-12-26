@@ -13,7 +13,7 @@ manifest:
         file: app/west.yml
     - name: zmk-feature-runtime-macro
       remote: cormoran
-      revision: main
+      revision: 0a7c3bcefb63f479fe0292aaff2301f2c0440543
       import: true
     - name: zmk-feature-runtime-combo
       remote: cormoran

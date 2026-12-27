@@ -87,6 +87,8 @@ _dya_replace("${_settings_rpc}"
   "    // Get current settings from ZMK activity subsystem\n    result.has_settings = true;\n    result.settings.idle_ms"
   "Settings RPC activity response presence flag")
 
+set(_runtime_tapdance_source "${_west_workspace}/zmk-feature-runtime-tapdance/src/runtime_tapdance/runtime_tapdance.c")
+
 # The pinned Zephyr 3.5 settings API has SETTINGS_STATIC_HANDLER_DEFINE
 # (six arguments), not the newer priority variant used by Runtime Tap Dance.
 _dya_replace("${_runtime_tapdance_source}"

@@ -68,6 +68,15 @@ _dya_replace("${_split_service}"
   "((const uint8_t *)buf) + sizeof(struct relay_event_header)"
   "peripheral split relay byte offsets")
 
+# The pinned ZMK/Zephyr 3.5 Kconfig parser predates configdefault.
+# chipper_left.conf already sets MAIN_STACK_SIZE=2048 explicitly, so remove
+# only the upstream fallback stanza; preserve the effective stack size.
+set(_custom_settings_kconfig "${_west_workspace}/zmk-feature-custom-settings/Kconfig")
+_dya_replace("${_custom_settings_kconfig}"
+  "configdefault MAIN_STACK_SIZE\n    default 2048\n\n"
+  ""
+  "Custom Settings removes unsupported configdefault (explicit board stack retained)")
+
 # Include the declaration guarded by CONFIG_ZMK_SPLIT_RELAY_EVENT.
 set(_settings_rpc "${_west_workspace}/zmk-module-settings-rpc/src/studio/settings_rpc_handler.c")
 _dya_replace("${_settings_rpc}"

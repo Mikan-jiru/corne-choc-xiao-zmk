@@ -75,6 +75,18 @@ _dya_replace("${_settings_rpc}"
   "#include <zmk/events/activity_settings_report.h>\n#include <zmk/split/central.h>"
   "Settings RPC split relay declaration")
 
+# Preserve the two Settings RPC fixes from the previously tested detached commit.
+# The detached SHA is no longer advertised by the module's Git refs, so apply
+# these minimal source changes on top of its reachable parent revision.
+_dya_replace("${_settings_rpc}"
+  "        return -ENOENT;\n    }\n    zmk_settings_Notification notification ="
+  "        return;\n    }\n    zmk_settings_Notification notification ="
+  "Settings RPC void notification helper return")
+_dya_replace("${_settings_rpc}"
+  "    // Get current settings from ZMK activity subsystem\n    result.settings.idle_ms"
+  "    // Get current settings from ZMK activity subsystem\n    result.has_settings = true;\n    result.settings.idle_ms"
+  "Settings RPC activity response presence flag")
+
 # Both conditional expressions are void-data pointers; preserve the valid
 # empty-string sentinel for zero-length values.
 set(_custom_settings "${_west_workspace}/zmk-feature-custom-settings/src/custom_settings.c")

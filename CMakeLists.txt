@@ -175,6 +175,15 @@ _dya_replace("${_custom_settings}"
 # 64 MacroStep entries, each of which can contain a 64-byte packed key sequence.
 # Do not build this multi-kilobyte object on the 6000-byte Studio RPC thread stack;
 # populate the subsystem's existing static response buffer directly instead.
+# Runtime Macro RPC must use the same Studio security mode as the working
+# Runtime Combo and Runtime Tap Dance subsystems. The Studio UI connects
+# through the ordinary custom-subsystem RPC path; SECURED rejects its writes.
+set(_runtime_macro_security "${_west_workspace}/zmk-feature-runtime-macro/src/studio/runtime_macro_handler.c")
+_dya_replace("${_runtime_macro_security}"
+  ".security = ZMK_STUDIO_RPC_HANDLER_SECURED,"
+  ".security = ZMK_STUDIO_RPC_HANDLER_UNSECURED,"
+  "Runtime Macro RPC uses the working unsecured Studio mode")
+
 set(_runtime_macro_handler "${_west_workspace}/zmk-feature-runtime-macro/src/studio/runtime_macro_handler.c")
 _dya_replace("${_runtime_macro_handler}"
   "    cormoran_runtime_macro_GetMacroResponse result =\n        cormoran_runtime_macro_GetMacroResponse_init_zero;\n\n    result.has_macro = true;\n    int ret = fill_macro_slot(req->index, &result.macro);\n    if (ret < 0) {\n        return ret;\n    }\n\n    resp->which_response_type = cormoran_runtime_macro_Response_get_macro_tag;\n    resp->response_type.get_macro = result;"

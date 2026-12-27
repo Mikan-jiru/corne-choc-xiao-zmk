@@ -87,6 +87,16 @@ _dya_replace("${_settings_rpc}"
   "    // Get current settings from ZMK activity subsystem\n    result.has_settings = true;\n    result.settings.idle_ms"
   "Settings RPC activity response presence flag")
 
+# Runtime Tap Dance was authored against the newer explicit-pool keyspace
+# macro. The pinned Custom Settings revision provides the equivalent
+# auto-sized keyspace macro; use it to keep this firmware dependency pair
+# compatible without changing the tap-dance data format or RPC behavior.
+set(_runtime_tapdance_source "${_west_workspace}/zmk-feature-runtime-tapdance/src/runtime_tapdance/runtime_tapdance.c")
+_dya_replace("${_runtime_tapdance_source}"
+  "ZMK_CUSTOM_SETTING_KEYSPACE_DEFINE_WITH_POOL_SIZE(\n    runtime_tapdances, ZMK_RUNTIME_TAPDANCE_SUBSYSTEM_ID, ZMK_RUNTIME_TAPDANCE_KEY_PREFIX,\n    ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES, PACKED_SIZE, KEY_SIZE, COUNT,\n    CONFIG_ZMK_RUNTIME_TAPDANCE_POOL_BYTES, ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,"
+  "ZMK_CUSTOM_SETTING_KEYSPACE_DEFINE(\n    runtime_tapdances, ZMK_RUNTIME_TAPDANCE_SUBSYSTEM_ID, ZMK_RUNTIME_TAPDANCE_KEY_PREFIX,\n    ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES, PACKED_SIZE, KEY_SIZE, COUNT,\n    ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,"
+  "Runtime Tap Dance uses pinned Custom Settings keyspace API")
+
 # Both conditional expressions are void-data pointers; preserve the valid
 # empty-string sentinel for zero-length values.
 set(_custom_settings "${_west_workspace}/zmk-feature-custom-settings/src/custom_settings.c")

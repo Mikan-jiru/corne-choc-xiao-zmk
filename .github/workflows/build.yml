@@ -6,4 +6,71 @@ on:
 
 jobs:
   build:
-    uses: zmkfirmware/zmk/.github/workflows/build-user-config.yml@8266433d6b85cfecf57a4ba48e27e1eebb3de7b2
+    runs-on: ubuntu-latest
+    container:
+      image: zmkfirmware/zmk-build-arm:stable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare isolated west workspace
+        run: |
+          mkdir -p /tmp/zmk-config/config
+          cp -R config/. /tmp/zmk-config/config/
+
+      - name: West Init and Update
+        working-directory: /tmp/zmk-config
+        run: |
+          west init -l config
+          west update --fetch-opt=--filter=tree:0
+          west zephyr-export
+
+      # The current Custom Settings Kconfig uses Zephyr's configdefault
+      # statement, which the pinned ZMK/Zephyr 3.5 Kconfig parser cannot read.
+      # chipper_left.conf explicitly sets MAIN_STACK_SIZE=2048, so remove only
+      # the unsupported fallback stanza before Kconfig is parsed.
+      - name: Patch Custom Settings Kconfig for pinned Zephyr
+        working-directory: /tmp/zmk-config
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          conf = Path("config/chipper_left.conf").read_text()
+          if "CONFIG_MAIN_STACK_SIZE=2048" not in conf:
+              raise SystemExit("Expected explicit MAIN_STACK_SIZE=2048 is missing")
+
+          path = Path("zmk-feature-custom-settings/Kconfig")
+          source = path.read_text()
+          stanza = "configdefault MAIN_STACK_SIZE\n    default 2048\n\n"
+          if source.count(stanza) != 1:
+              raise SystemExit("Custom Settings Kconfig compatibility stanza changed")
+          path.write_text(source.replace(stanza, "", 1))
+          print("Removed unsupported Kconfig fallback; explicit 2048-byte stack retained.")
+          PY
+
+      - name: Build left firmware
+        working-directory: /tmp/zmk-config
+        run: |
+          west build -s zmk/app -d build-left -b seeeduino_xiao_ble -S studio-rpc-usb-uart -- -DZMK_CONFIG=/tmp/zmk-config/config -DZMK_EXTRA_MODULES="$GITHUB_WORKSPACE" -DSHIELD=chipper_left -DCONFIG_ZMK_STUDIO=y
+
+      - name: Build right firmware
+        working-directory: /tmp/zmk-config
+        run: |
+          west build -s zmk/app -d build-right -b seeeduino_xiao_ble -- -DZMK_CONFIG=/tmp/zmk-config/config -DZMK_EXTRA_MODULES="$GITHUB_WORKSPACE" -DSHIELD=chipper_right
+
+      - name: Collect firmware
+        working-directory: /tmp/zmk-config
+        run: |
+          mkdir -p artifacts
+          test -f build-left/zephyr/zmk.uf2
+          test -f build-right/zephyr/zmk.uf2
+          cp build-left/zephyr/zmk.uf2 artifacts/chipper_left-seeeduino_xiao_ble-zmk.uf2
+          cp build-right/zephyr/zmk.uf2 artifacts/chipper_right-seeeduino_xiao_ble-zmk.uf2
+          sha256sum artifacts/*.uf2
+          ls -l artifacts/
+
+      - name: Archive firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: /tmp/zmk-config/artifacts/

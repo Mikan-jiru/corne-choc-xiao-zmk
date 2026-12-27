@@ -45,7 +45,17 @@ jobs:
           if source.count(stanza) != 1:
               raise SystemExit("Custom Settings Kconfig compatibility stanza changed")
           path.write_text(source.replace(stanza, "", 1))
-          print("Removed unsupported Kconfig fallback; explicit 2048-byte stack retained.")
+
+          cmake_path = Path("zmk-feature-custom-settings/CMakeLists.txt")
+          cmake_source = cmake_path.read_text()
+          old_linker_location = "zephyr_linker_sources(ROM_SECTIONS include/linker/zmk-custom-settings-rom.ld)"
+          new_linker_location = "zephyr_linker_sources(SECTIONS include/linker/zmk-custom-settings-rom.ld)"
+          if cmake_source.count(old_linker_location) == 1:
+              cmake_path.write_text(cmake_source.replace(old_linker_location, new_linker_location, 1))
+          elif new_linker_location not in cmake_source:
+              raise SystemExit("Custom Settings ROM linker snippet context changed")
+
+          print("Applied Zephyr 3.5 compatibility: explicit 2048-byte stack retained; ROM iterable section stays in flash.")
           PY
 
       - name: Build left firmware

@@ -87,48 +87,12 @@ _dya_replace("${_settings_rpc}"
   "    // Get current settings from ZMK activity subsystem\n    result.has_settings = true;\n    result.settings.idle_ms"
   "Settings RPC activity response presence flag")
 
-# Runtime Tap Dance was authored against the newer explicit-pool keyspace
-# macro. The pinned Custom Settings revision provides the equivalent
-# auto-sized keyspace macro; use it to keep this firmware dependency pair
-# compatible without changing the tap-dance data format or RPC behavior.
-set(_runtime_tapdance_source "${_west_workspace}/zmk-feature-runtime-tapdance/src/runtime_tapdance/runtime_tapdance.c")
-_dya_replace("${_runtime_tapdance_source}"
-  "ZMK_CUSTOM_SETTING_KEYSPACE_DEFINE_WITH_POOL_SIZE(\n    runtime_tapdances, ZMK_RUNTIME_TAPDANCE_SUBSYSTEM_ID, ZMK_RUNTIME_TAPDANCE_KEY_PREFIX,\n    ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES, PACKED_SIZE, KEY_SIZE, COUNT,\n    CONFIG_ZMK_RUNTIME_TAPDANCE_POOL_BYTES, ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,"
-  "ZMK_CUSTOM_SETTING_KEYSPACE_DEFINE(\n    runtime_tapdances, ZMK_RUNTIME_TAPDANCE_SUBSYSTEM_ID, ZMK_RUNTIME_TAPDANCE_KEY_PREFIX,\n    ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES, PACKED_SIZE, KEY_SIZE, COUNT,\n    ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,"
-  "Runtime Tap Dance uses pinned Custom Settings keyspace API")
-
-# The pinned Custom Settings API exposes scalar persistence state directly
-# on struct zmk_custom_setting (has_persistent_value), not through the older
-# private state->flags layout used by Runtime Tap Dance.
-_dya_replace("${_runtime_tapdance_source}"
-  "entry->state->flags & ZMK_CUSTOM_SETTING_STATE_HAS_PERSISTENT"
-  "entry->has_persistent_value"
-  "Runtime Tap Dance uses current persistent-state field")
-
-
 # The pinned Zephyr 3.5 settings API has SETTINGS_STATIC_HANDLER_DEFINE
 # (six arguments), not the newer priority variant used by Runtime Tap Dance.
 _dya_replace("${_runtime_tapdance_source}"
   "SETTINGS_STATIC_HANDLER_DEFINE_WITH_CPRIO(runtime_tapdance_legacy, LEGACY_PATH, NULL, legacy_set,\n                                          legacy_commit, NULL, 1);"
   "SETTINGS_STATIC_HANDLER_DEFINE(runtime_tapdance_legacy, LEGACY_PATH, NULL, legacy_set,\n                                legacy_commit, NULL);"
   "Runtime Tap Dance uses pinned Zephyr settings handler API")
-
-# The pinned Custom Settings API has no notification-suppression helpers.
-# Keep the RPC dispatch behavior and omit only the optional suppression calls.
-set(_runtime_tapdance_handler "${_west_workspace}/zmk-feature-runtime-tapdance/src/studio/runtime_tapdance_handler.c")
-_dya_replace("${_runtime_tapdance_handler}"
-  "    zmk_custom_settings_notify_suppress_begin();\n    bool result = dispatch_request(raw_request, encode_response);\n    zmk_custom_settings_notify_suppress_end();\n    return result;"
-  "    return dispatch_request(raw_request, encode_response);"
-  "Runtime Tap Dance uses pinned Custom Settings notification API")
-
-# Both conditional expressions are void-data pointers; preserve the valid
-# empty-string sentinel for zero-length values.
-set(_custom_settings "${_west_workspace}/zmk-feature-custom-settings/src/custom_settings.c")
-_dya_replace("${_custom_settings}"
-  "setting->large_data != NULL ? setting->large_data : \"\""
-  "setting->large_data != NULL ? (const void *)setting->large_data : (const void *)\"\""
-  "Custom Settings empty-value pointer types")
-
 
 # Runtime Combo recovery: an old behavior local ID must not make the entire
 # Studio combo list unreadable. Keep the bad slot hidden so it can be
@@ -147,58 +111,3 @@ _dya_replace("${_runtime_combo_source}"
   "    const struct zmk_custom_setting *name = name_setting(index);\n    if (name) {\n        uint32_t name_array_size = MAX(zmk_custom_setting_array_size(name), index + 1);\n        zmk_custom_setting_write_array_element(name, &ZMK_CUSTOM_SETTING_VALUE_STRING(\"\"),\n                                               name_array_size,\n                                               ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }"
   "    const struct zmk_custom_setting *name = name_setting(index);\n    if (name) {\n        uint32_t name_array_size = MAX(zmk_custom_setting_array_size(name), index + 1);\n        zmk_custom_setting_write_array_element(name, &ZMK_CUSTOM_SETTING_VALUE_STRING(\"\"),\n                                               name_array_size,\n                                               ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }\n\n    const struct zmk_custom_setting *behavior = behavior_setting(index);\n    if (behavior) {\n        uint32_t behavior_array_size = MAX(zmk_custom_setting_array_size(behavior), index + 1);\n        zmk_custom_setting_write_array_element(\n            behavior, &ZMK_CUSTOM_SETTING_VALUE_BEHAVIOR(0, 0, 0), behavior_array_size,\n            ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }"
   "Runtime Combo reset clears stale behavior binding")
-
-
-# Custom Settings boot restore: behavior local IDs are assigned during the
-# behavior settings subtree commit, but custom_settings records may be applied
-# before that commit. A persisted behavior binding was already validated when
-# written, so defer local-ID resolution only while loading from flash. Keep
-# full validation for all live Studio/RPC writes.
-_dya_replace("${_custom_settings}"
-  "static int validate_behavior_value(const struct zmk_custom_setting_behavior_value *behavior) {"
-  "/* True only while applying a value that was already persisted to flash. */\nstatic bool applying_persisted_value;\n\nstatic int validate_behavior_value(const struct zmk_custom_setting_behavior_value *behavior) {"
-  "Custom Settings persisted behavior validation state")
-_dya_replace("${_custom_settings}"
-  "    if (behavior->behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
-  "    if (behavior->behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n    if (applying_persisted_value) {\n        return 0;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
-  "Custom Settings defer behavior lookup during persisted restore")
-_dya_replace("${_custom_settings}"
-  "    if (behavior_id < 0 || behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
-  "    if (behavior_id < 0 || behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n    if (applying_persisted_value) {\n        return 0;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
-  "Custom Settings defer behavior ID constraint lookup during persisted restore")
-_dya_replace("${_custom_settings}"
-  "    int ret = zmk_custom_setting_validate(setting, &value);\n    if (ret < 0) {\n        return ret;\n    }"
-  "    applying_persisted_value = true;\n    int ret = zmk_custom_setting_validate(setting, &value);\n    applying_persisted_value = false;\n    if (ret < 0) {\n        return ret;\n    }"
-  "Custom Settings persisted behavior load bypasses premature ID resolution")
-
-# Runtime Macro RPC stack safety: GetMacro's generated MacroSlot contains up to
-# 64 MacroStep entries, each of which can contain a 64-byte packed key sequence.
-# Do not build this multi-kilobyte object on the 6000-byte Studio RPC thread stack;
-# populate the subsystem's existing static response buffer directly instead.
-# Runtime Macro RPC must use the same Studio security mode as the working
-# Runtime Combo and Runtime Tap Dance subsystems. The Studio UI connects
-# through the ordinary custom-subsystem RPC path; SECURED rejects its writes.
-set(_runtime_macro_security "${_west_workspace}/zmk-feature-runtime-macro/src/studio/runtime_macro_handler.c")
-_dya_replace("${_runtime_macro_security}"
-  ".security = ZMK_STUDIO_RPC_HANDLER_SECURED,"
-  ".security = ZMK_STUDIO_RPC_HANDLER_UNSECURED,"
-  "Runtime Macro RPC uses the working unsecured Studio mode")
-
-set(_runtime_macro_handler "${_west_workspace}/zmk-feature-runtime-macro/src/studio/runtime_macro_handler.c")
-_dya_replace("${_runtime_macro_handler}"
-  "    cormoran_runtime_macro_GetMacroResponse result =\n        cormoran_runtime_macro_GetMacroResponse_init_zero;\n\n    result.has_macro = true;\n    int ret = fill_macro_slot(req->index, &result.macro);\n    if (ret < 0) {\n        return ret;\n    }\n\n    resp->which_response_type = cormoran_runtime_macro_Response_get_macro_tag;\n    resp->response_type.get_macro = result;"
-  "    cormoran_runtime_macro_MacroSlot *slot = &resp->response_type.get_macro.macro;\n    int ret = fill_macro_slot(req->index, slot);\n    if (ret < 0) {\n        return ret;\n    }\n\n    resp->response_type.get_macro.has_macro = true;\n    resp->which_response_type = cormoran_runtime_macro_Response_get_macro_tag;"
-  "Runtime Macro GetMacro fills static response buffer")
-
-# The step-edit handlers also stage up to 64 large MacroStep objects. Reuse
-# the same static response union as scratch storage; the ZMK custom RPC handler
-# is serialized and the response type is replaced with Status after the write.
-_dya_replace("${_runtime_macro_handler}"
-  "    cormoran_runtime_macro_MacroStep steps[RUNTIME_MACRO_RPC_MAX_STEPS];\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (req->step_count > ARRAY_SIZE(steps)) {\n        return -ERANGE;\n    }\n\n    int ret =\n        read_macro_steps(req->index, name, sizeof(name), steps, &steps_count, ARRAY_SIZE(steps));"
-  "    cormoran_runtime_macro_MacroStep *steps = resp->response_type.get_macro.macro.steps;\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (req->step_count > RUNTIME_MACRO_RPC_MAX_STEPS) {\n        return -ERANGE;\n    }\n\n    int ret = read_macro_steps(req->index, name, sizeof(name), steps, &steps_count,\n                               RUNTIME_MACRO_RPC_MAX_STEPS);"
-  "Runtime Macro step-count staging uses static response storage")
-
-_dya_replace("${_runtime_macro_handler}"
-  "    cormoran_runtime_macro_MacroStep steps[RUNTIME_MACRO_RPC_MAX_STEPS];\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (!req->has_step) {\n        return -EINVAL;\n    }\n\n    int ret =\n        read_macro_steps(req->index, name, sizeof(name), steps, &steps_count, ARRAY_SIZE(steps));"
-  "    cormoran_runtime_macro_MacroStep *steps = resp->response_type.get_macro.macro.steps;\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (!req->has_step) {\n        return -EINVAL;\n    }\n\n    int ret = read_macro_steps(req->index, name, sizeof(name), steps, &steps_count,\n                               RUNTIME_MACRO_RPC_MAX_STEPS);"
-  "Runtime Macro step staging uses static response storage")

@@ -14,7 +14,7 @@ manifest:
         file: app/west.yml
     - name: zmk-feature-runtime-macro
       remote: cormoran
-      revision: 0a7c3bcefb63f479fe0292aaff2301f2c0440543
+      revision: f8a15d176b9caec3c279c637463faa9ba8056f6d
       import: true
     - name: zmk-feature-runtime-combo
       remote: cormoran
@@ -22,7 +22,7 @@ manifest:
       import: true
     - name: zmk-feature-custom-settings
       remote: cormoran
-      revision: 5be86dcfb903ecc12624b02cadb40bbdbc78abe3
+      revision: 050c2b736e8bac74c3db14619a4c3f8f1a55d4f4
       import: true
     - name: zmk-feature-runtime-tapdance
       remote: cormoran

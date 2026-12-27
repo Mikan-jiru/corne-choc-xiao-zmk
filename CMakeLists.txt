@@ -101,3 +101,26 @@ _dya_replace("${_runtime_combo_source}"
   "    const struct zmk_custom_setting *name = name_setting(index);\n    if (name) {\n        uint32_t name_array_size = MAX(zmk_custom_setting_array_size(name), index + 1);\n        zmk_custom_setting_write_array_element(name, &ZMK_CUSTOM_SETTING_VALUE_STRING(\"\"),\n                                               name_array_size,\n                                               ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }"
   "    const struct zmk_custom_setting *name = name_setting(index);\n    if (name) {\n        uint32_t name_array_size = MAX(zmk_custom_setting_array_size(name), index + 1);\n        zmk_custom_setting_write_array_element(name, &ZMK_CUSTOM_SETTING_VALUE_STRING(\"\"),\n                                               name_array_size,\n                                               ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }\n\n    const struct zmk_custom_setting *behavior = behavior_setting(index);\n    if (behavior) {\n        uint32_t behavior_array_size = MAX(zmk_custom_setting_array_size(behavior), index + 1);\n        zmk_custom_setting_write_array_element(\n            behavior, &ZMK_CUSTOM_SETTING_VALUE_BEHAVIOR(0, 0, 0), behavior_array_size,\n            ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }"
   "Runtime Combo reset clears stale behavior binding")
+
+
+# Custom Settings boot restore: behavior local IDs are assigned during the
+# behavior settings subtree commit, but custom_settings records may be applied
+# before that commit. A persisted behavior binding was already validated when
+# written, so defer local-ID resolution only while loading from flash. Keep
+# full validation for all live Studio/RPC writes.
+_dya_replace("${_custom_settings}"
+  "static int validate_behavior_value(const struct zmk_custom_setting_behavior_value *behavior) {"
+  "/* True only while applying a value that was already persisted to flash. */\nstatic bool applying_persisted_value;\n\nstatic int validate_behavior_value(const struct zmk_custom_setting_behavior_value *behavior) {"
+  "Custom Settings persisted behavior validation state")
+_dya_replace("${_custom_settings}"
+  "    if (behavior->behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
+  "    if (behavior->behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n    if (applying_persisted_value) {\n        return 0;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
+  "Custom Settings defer behavior lookup during persisted restore")
+_dya_replace("${_custom_settings}"
+  "    if (behavior_id < 0 || behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
+  "    if (behavior_id < 0 || behavior_id >= UINT16_MAX) {\n        return -ERANGE;\n    }\n\n    if (applying_persisted_value) {\n        return 0;\n    }\n\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)"
+  "Custom Settings defer behavior ID constraint lookup during persisted restore")
+_dya_replace("${_custom_settings}"
+  "    int ret = zmk_custom_setting_validate(setting, &value);\n    if (ret < 0) {\n        return ret;\n    }"
+  "    applying_persisted_value = true;\n    int ret = zmk_custom_setting_validate(setting, &value);\n    applying_persisted_value = false;\n    if (ret < 0) {\n        return ret;\n    }"
+  "Custom Settings persisted behavior load bypasses premature ID resolution")

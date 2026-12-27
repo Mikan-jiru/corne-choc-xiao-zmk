@@ -170,3 +170,26 @@ _dya_replace("${_custom_settings}"
   "    int ret = zmk_custom_setting_validate(setting, &value);\n    if (ret < 0) {\n        return ret;\n    }"
   "    applying_persisted_value = true;\n    int ret = zmk_custom_setting_validate(setting, &value);\n    applying_persisted_value = false;\n    if (ret < 0) {\n        return ret;\n    }"
   "Custom Settings persisted behavior load bypasses premature ID resolution")
+
+# Runtime Macro RPC stack safety: GetMacro's generated MacroSlot contains up to
+# 64 MacroStep entries, each of which can contain a 64-byte packed key sequence.
+# Do not build this multi-kilobyte object on the 6000-byte Studio RPC thread stack;
+# populate the subsystem's existing static response buffer directly instead.
+set(_runtime_macro_handler "${_west_workspace}/zmk-feature-runtime-macro/src/studio/runtime_macro_handler.c")
+_dya_replace("${_runtime_macro_handler}"
+  "    cormoran_runtime_macro_GetMacroResponse result =\n        cormoran_runtime_macro_GetMacroResponse_init_zero;\n\n    result.has_macro = true;\n    int ret = fill_macro_slot(req->index, &result.macro);\n    if (ret < 0) {\n        return ret;\n    }\n\n    resp->which_response_type = cormoran_runtime_macro_Response_get_macro_tag;\n    resp->response_type.get_macro = result;"
+  "    cormoran_runtime_macro_MacroSlot *slot = &resp->response_type.get_macro.macro;\n    int ret = fill_macro_slot(req->index, slot);\n    if (ret < 0) {\n        return ret;\n    }\n\n    resp->response_type.get_macro.has_macro = true;\n    resp->which_response_type = cormoran_runtime_macro_Response_get_macro_tag;"
+  "Runtime Macro GetMacro fills static response buffer")
+
+# The step-edit handlers also stage up to 64 large MacroStep objects. Reuse
+# the same static response union as scratch storage; the ZMK custom RPC handler
+# is serialized and the response type is replaced with Status after the write.
+_dya_replace("${_runtime_macro_handler}"
+  "    cormoran_runtime_macro_MacroStep steps[RUNTIME_MACRO_RPC_MAX_STEPS];\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (req->step_count > ARRAY_SIZE(steps)) {\n        return -ERANGE;\n    }\n\n    int ret =\n        read_macro_steps(req->index, name, sizeof(name), steps, &steps_count, ARRAY_SIZE(steps));"
+  "    cormoran_runtime_macro_MacroStep *steps = resp->response_type.get_macro.macro.steps;\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (req->step_count > RUNTIME_MACRO_RPC_MAX_STEPS) {\n        return -ERANGE;\n    }\n\n    int ret = read_macro_steps(req->index, name, sizeof(name), steps, &steps_count,\n                               RUNTIME_MACRO_RPC_MAX_STEPS);"
+  "Runtime Macro step-count staging uses static response storage")
+
+_dya_replace("${_runtime_macro_handler}"
+  "    cormoran_runtime_macro_MacroStep steps[RUNTIME_MACRO_RPC_MAX_STEPS];\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (!req->has_step) {\n        return -EINVAL;\n    }\n\n    int ret =\n        read_macro_steps(req->index, name, sizeof(name), steps, &steps_count, ARRAY_SIZE(steps));"
+  "    cormoran_runtime_macro_MacroStep *steps = resp->response_type.get_macro.macro.steps;\n    pb_size_t steps_count = 0;\n    char name[CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE + 1];\n\n    if (!req->has_step) {\n        return -EINVAL;\n    }\n\n    int ret = read_macro_steps(req->index, name, sizeof(name), steps, &steps_count,\n                               RUNTIME_MACRO_RPC_MAX_STEPS);"
+  "Runtime Macro step staging uses static response storage")

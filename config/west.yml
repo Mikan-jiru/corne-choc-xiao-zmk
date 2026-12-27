@@ -24,10 +24,14 @@ manifest:
       remote: cormoran
       revision: 5be86dcfb903ecc12624b02cadb40bbdbc78abe3
       import: true
+    - name: zmk-feature-runtime-tapdance
+      remote: cormoran
+      revision: e1f0fa2c8b0d72434e2277e07e7dddb4ce071ce8
+      import: true
     - name: zmk-module-settings-rpc
       remote: cormoran
       # Diagnostic pin: includes void-return fix and nanopb has_settings presence fix (PR #18).
-      revision: 8ab5d957c141e0947b0b3f04c14618d9755851ae
+      revision: 8ab5d957c141e0947b0f3b04c14618d9755851ae
       import: true
 
   self:

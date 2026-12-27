@@ -82,3 +82,22 @@ _dya_replace("${_custom_settings}"
   "setting->large_data != NULL ? setting->large_data : \"\""
   "setting->large_data != NULL ? (const void *)setting->large_data : (const void *)\"\""
   "Custom Settings empty-value pointer types")
+
+
+# Runtime Combo recovery: an old behavior local ID must not make the entire
+# Studio combo list unreadable. Keep the bad slot hidden so it can be
+# overwritten from the editor; do not erase any stored data automatically.
+set(_runtime_combo_handler "${_west_workspace}/zmk-feature-runtime-combo/src/studio/runtime_combo_handler.c")
+_dya_replace("${_runtime_combo_handler}"
+  "if (ret == -ENOENT) {\n            continue;\n        }"
+  "if (ret == -ENOENT || ret == -ENODEV) {\n            continue;\n        }"
+  "Runtime Combo list skips stale behavior IDs")
+
+# Resetting one combo must clear its parallel behavior binding as well as its
+# packed combo body and display name. Otherwise a stale local behavior ID can
+# survive a reset and be loaded again later.
+set(_runtime_combo_source "${_west_workspace}/zmk-feature-runtime-combo/src/runtime_combo/runtime_combo.c")
+_dya_replace("${_runtime_combo_source}"
+  "    const struct zmk_custom_setting *name = name_setting(index);\n    if (name) {\n        uint32_t name_array_size = MAX(zmk_custom_setting_array_size(name), index + 1);\n        zmk_custom_setting_write_array_element(name, &ZMK_CUSTOM_SETTING_VALUE_STRING(\"\"),\n                                               name_array_size,\n                                               ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }"
+  "    const struct zmk_custom_setting *name = name_setting(index);\n    if (name) {\n        uint32_t name_array_size = MAX(zmk_custom_setting_array_size(name), index + 1);\n        zmk_custom_setting_write_array_element(name, &ZMK_CUSTOM_SETTING_VALUE_STRING(\"\"),\n                                               name_array_size,\n                                               ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }\n\n    const struct zmk_custom_setting *behavior = behavior_setting(index);\n    if (behavior) {\n        uint32_t behavior_array_size = MAX(zmk_custom_setting_array_size(behavior), index + 1);\n        zmk_custom_setting_write_array_element(\n            behavior, &ZMK_CUSTOM_SETTING_VALUE_BEHAVIOR(0, 0, 0), behavior_array_size,\n            ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);\n    }"
+  "Runtime Combo reset clears stale behavior binding")

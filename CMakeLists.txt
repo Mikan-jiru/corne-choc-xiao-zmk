@@ -97,6 +97,14 @@ _dya_replace("${_runtime_tapdance_source}"
   "ZMK_CUSTOM_SETTING_KEYSPACE_DEFINE(\n    runtime_tapdances, ZMK_RUNTIME_TAPDANCE_SUBSYSTEM_ID, ZMK_RUNTIME_TAPDANCE_KEY_PREFIX,\n    ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES, PACKED_SIZE, KEY_SIZE, COUNT,\n    ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,"
   "Runtime Tap Dance uses pinned Custom Settings keyspace API")
 
+# The pinned Custom Settings API exposes scalar persistence state directly
+# on struct zmk_custom_setting (has_persistent_value), not through the older
+# private state->flags layout used by Runtime Tap Dance.
+_dya_replace("${_runtime_tapdance_source}"
+  "entry->state->flags & ZMK_CUSTOM_SETTING_STATE_HAS_PERSISTENT"
+  "entry->has_persistent_value"
+  "Runtime Tap Dance uses current persistent-state field")
+
 # Both conditional expressions are void-data pointers; preserve the valid
 # empty-string sentinel for zero-length values.
 set(_custom_settings "${_west_workspace}/zmk-feature-custom-settings/src/custom_settings.c")

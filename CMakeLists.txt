@@ -105,6 +105,22 @@ _dya_replace("${_runtime_tapdance_source}"
   "entry->has_persistent_value"
   "Runtime Tap Dance uses current persistent-state field")
 
+
+# The pinned Zephyr 3.5 settings API has SETTINGS_STATIC_HANDLER_DEFINE
+# (six arguments), not the newer priority variant used by Runtime Tap Dance.
+_dya_replace("${_runtime_tapdance_source}"
+  "SETTINGS_STATIC_HANDLER_DEFINE_WITH_CPRIO(runtime_tapdance_legacy, LEGACY_PATH, NULL, legacy_set,\n                                          legacy_commit, NULL, 1);"
+  "SETTINGS_STATIC_HANDLER_DEFINE(runtime_tapdance_legacy, LEGACY_PATH, NULL, legacy_set,\n                                legacy_commit, NULL);"
+  "Runtime Tap Dance uses pinned Zephyr settings handler API")
+
+# The pinned Custom Settings API has no notification-suppression helpers.
+# Keep the RPC dispatch behavior and omit only the optional suppression calls.
+set(_runtime_tapdance_handler "${_west_workspace}/zmk-feature-runtime-tapdance/src/studio/runtime_tapdance_handler.c")
+_dya_replace("${_runtime_tapdance_handler}"
+  "    zmk_custom_settings_notify_suppress_begin();\n    bool result = dispatch_request(raw_request, encode_response);\n    zmk_custom_settings_notify_suppress_end();\n    return result;"
+  "    return dispatch_request(raw_request, encode_response);"
+  "Runtime Tap Dance uses pinned Custom Settings notification API")
+
 # Both conditional expressions are void-data pointers; preserve the valid
 # empty-string sentinel for zero-length values.
 set(_custom_settings "${_west_workspace}/zmk-feature-custom-settings/src/custom_settings.c")
